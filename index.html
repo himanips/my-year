@@ -13,7 +13,10 @@ h2{font:700 1.25rem Georgia,serif;margin:1.75rem 0 .5rem}
 small{display:block;color:var(--mute)}.ok small{color:var(--ok)}.late small{color:var(--late)}
 button,input{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:.5rem;padding:.5rem .8rem}
 input{box-sizing:border-box;width:100%;margin:.3rem 0}
-#msg{color:var(--mute)}
+#msg{color:var(--mute);position:sticky;top:0;background:var(--bg)}
+summary{cursor:pointer;background:var(--card);padding:.75rem;border-bottom:1px solid var(--line)}
+label{display:block;margin:.6rem 0}select,textarea{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:.5rem;padding:.5rem;width:100%;box-sizing:border-box}
+#out{margin-top:2rem}
 </style></head><body>
 <h1>My year</h1>
 <p id="msg" role="status"></p>
@@ -49,11 +52,11 @@ async function load(){
  catch(e){$('setup').hidden=false;say('Could not open your file ('+e.message+'). Check the username, repo name and key.')}
 }
 async function save(change){
- if(busy)return;busy=true;say('Saving…');
+ if(busy)return false;let ok=false;busy=true;say('Saving…');
  const before=JSON.stringify(data);change(data.log);render();
- try{const r=await api({message:'update progress',sha,content:encode(JSON.stringify(data,null,1))});sha=r.content.sha;say('Saved')}
+ try{const r=await api({message:'update progress',sha,content:encode(JSON.stringify(data,null,1))});sha=r.content.sha;ok=true;say('Saved')}
  catch(e){data=JSON.parse(before);render();say('Not saved ('+e.message+'). Reload the page and try again.')}
- busy=false;
+ busy=false;return ok;
 }
 const pad=n=>String(n).padStart(2,'0');
 const day=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
@@ -63,6 +66,43 @@ function row(parent,name,status,cls){
  const t=el('div',name,r);el('small',status,t);return el('div','',r);
 }
 function btn(p,label,fn,aria){const b=el('button',label,p);b.setAttribute('aria-label',aria);b.onclick=fn}
+const draft={};
+function joy(i){
+ const list=(data.log.notes||{})[i.id]||[];
+ const box=el('details','',$('app'));box.open=!!draft[i.id+'open'];
+ box.ontoggle=()=>draft[i.id+'open']=box.open;
+ el('summary',i.name+' ('+list.length+')',box);
+ const fields=i.id==='music'?[['name','Song name'],['singer','Singer'],['feel','How did it make you feel?']]
+  :[['name','Series name'],['feel','How did it make you feel?'],['post','Will you post about it?',['No','Yes, on IG','Yes, on YouTube','Yes, on both']]];
+ const inputs={};
+ for(const [k,label,options] of fields){
+  const l=el('label',label,box);
+  const x=el(options?'select':k==='feel'?'textarea':'input','',l);
+  if(options)for(const o of options)el('option',o,x);
+  if(draft[i.id+k])x.value=draft[i.id+k];
+  x.oninput=()=>draft[i.id+k]=x.value;inputs[k]=x;
+ }
+ btn(box,'Save entry',async()=>{
+  if(!inputs.name.value.trim()){say('Type the name first.');return}
+  const entry={date:day(new Date())};for(const k in inputs)entry[k]=inputs[k].value.trim();
+  const ok=await save(l=>{l.notes=l.notes||{};(l.notes[i.id]=l.notes[i.id]||[]).push(entry)});
+  if(ok){for(const k in inputs)delete draft[i.id+k];render()}
+ },'Save '+i.name+' entry');
+ for(const e of [...list].reverse()){
+  const t=typeof e==='string'?{name:e}:e;
+  row(box,t.name+(t.singer?' by '+t.singer:''),[t.feel,t.date].filter(Boolean).join(' | '),'');
+ }
+}
+function ideas(){
+ el('h2','Content ideas',$('app'));
+ let count=0;
+ for(const [id,list] of Object.entries(data.log.notes||{}))list.forEach((e,n)=>{
+  if(!e.post||e.post==='No'||e.posted)return;count++;
+  const c=row($('app'),e.name,e.post.replace('Yes, ','')+(e.feel?' | '+e.feel:''),'');
+  btn(c,'Posted',()=>save(l=>{l.notes[id][n].posted=true}),'Mark '+e.name+' as posted');
+ });
+ if(!count)el('p','No ideas waiting. Save a series and choose Yes to add one.',$('app'));
+}
 function render(){
  const now=new Date(),month=day(now).slice(0,7);
  const mon=new Date(now);mon.setDate(now.getDate()-(now.getDay()+6)%7);
@@ -83,14 +123,13 @@ function render(){
     text=n?'Done':late?'Still open this week':'Not yet';cls=n?'ok':late?'late':''}
    else if(g.type==='steps'){max=i.steps.length;const due=Math.floor(max*yearPart);
     text=n>=max?'Unlocked':'Next: '+i.steps[n]+(n<due?' (behind)':'');cls=n>=max||(n&&n>=due)?'ok':n<due?'late':''}
-   else{const list=(L.notes||{})[i.id]||[];
-    const c=row($('app'),i.name,list.length?'Last: '+list[list.length-1]:'Nothing noted yet','');
-    btn(c,'Add note',()=>{const t=prompt('What did you enjoy?');if(t)set([...list,t])},'Add note for '+i.name);continue}
+   else{joy(i);continue}
    const c=row($('app'),i.name,text,cls);
    if(n>0)btn(c,'−',()=>set(n-1),'Undo '+i.name);
    if(n<max)btn(c,'+',()=>set(n+1),'Log '+i.name);
   }
  }
+ ideas();
 }
 $('go').onclick=()=>{cfg={owner:$('owner').value.trim(),repo:$('repo').value.trim(),token:$('token').value.trim()};store.set(cfg);load()};
 $('out').onclick=()=>{store.del();location.reload()};
