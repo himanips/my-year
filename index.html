@@ -90,7 +90,8 @@ function joy(i){
  },'Save '+i.name+' entry');
  for(const e of [...list].reverse()){
   const t=typeof e==='string'?{name:e}:e;
-  row(box,t.name+(t.singer?' by '+t.singer:''),[t.feel,t.date].filter(Boolean).join(' | '),'');
+  const c=row(box,t.name+(t.singer?' by '+t.singer:''),[t.feel,t.date].filter(Boolean).join(' | '),'');
+  btn(c,'Delete',()=>{if(confirm('Delete "'+t.name+'"?'))save(l=>l.notes[i.id].splice(list.indexOf(e),1))},'Delete '+t.name);
  }
 }
 function ideas(){
