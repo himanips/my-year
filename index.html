@@ -133,6 +133,28 @@ function score(){
  $('fill').style.width=pct+'%';
  $('cheer').textContent=done+' of '+rows.length+' done. '+(pct===100?'You did it all! 🏆':pct>=60?'So close, keep going 🔥':done?'Nice start 🌱':'Pick one easy win today 💪');
 }
+function history(){
+ tint='weekly';
+ el('h2','🗓️ My year so far',$('app')).className='steps';
+ const L=data.log,now=new Date();
+ for(let m=new Date(data.year,0,1);m<=now&&m.getFullYear()===data.year;m.setMonth(m.getMonth()+1)){
+  const key=day(m).slice(0,7),got=L[key]||{},lines=[];let done=0,total=0;
+  for(const g of data.groups)if(g.type==='monthly')for(const i of g.items){
+   if(i.needs&&(got[i.needs.id]||0)<i.needs.min)continue;
+   const n=got[i.id]||0;total++;if(n>=i.target)done++;
+   lines.push((n>=i.target?'✅ ':'▫️ ')+i.name+': '+n+' of '+i.target);
+  }
+  let ticks=0;
+  for(const [k,v] of Object.entries(L))if(k[0]==='w'){
+   const end=new Date(k.slice(1)+'T00:00');end.setDate(end.getDate()+6);
+   if(day(end).slice(0,7)===key)ticks+=Object.values(v).filter(Boolean).length;
+  }
+  const box=el('details','',$('app'));box.open=!!draft[key];box.ontoggle=()=>draft[key]=box.open;
+  el('summary',m.toLocaleString('en',{month:'long'})+': '+done+' of '+total+' goals',box);
+  for(const t of lines)el('p',t,box);
+  el('p','🌿 Weekly ticks: '+ticks,box);
+ }
+}
 function render(){
  const now=new Date(),month=day(now).slice(0,7);
  const mon=new Date(now);mon.setDate(now.getDate()-(now.getDay()+6)%7);
@@ -164,6 +186,7 @@ function render(){
  }
  tint='joy';
  ideas();
+ history();
  score();
 }
 $('go').onclick=()=>{cfg={owner:$('owner').value.trim(),repo:$('repo').value.trim(),token:$('token').value.trim()};store.set(cfg);load()};
